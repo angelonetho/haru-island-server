@@ -44,7 +44,7 @@ O núcleo do projeto é o método que resolve esses dois problemas ao mesmo temp
 
 **`RoomManager`** — dono das salas e de quem está em cada uma. Hoje existe uma sala só, `"Haru Island"`, criada no construtor.
 
-**`packet/`** — nove classes que descrevem o protocolo. Todas estendem `Packet`, que carrega o `PacketType`. É esse campo, serializado pelo Jackson como `"packetType"`, que o outro lado usa para saber o que chegou.
+**`packet/`** — nove arquivos que descrevem o protocolo: a classe abstrata `Packet`, o enum `PacketType` e sete pacotes concretos que estendem `Packet`. `Packet` carrega o `PacketType`. É esse campo, serializado pelo Jackson como `"packetType"`, que o outro lado usa para saber o que chegou.
 
 ## Protocolo
 
@@ -91,6 +91,7 @@ private void broadcast(Packet packet, WebSocketSession excludeSession) throws IO
                     session.sendMessage(new TextMessage(message));
                 }
             } catch (Exception e) {
+                // no código real, também loga o erro
                 closedSessions.add(session);
             }
         }
@@ -119,7 +120,22 @@ As coordenadas seguem o caminho oposto: o servidor não simula movimento. Não e
 
 ## Estado atual
 
-A validação até aqui foi manual, conectando o cliente macOS ao servidor. A única cobertura automatizada é o smoke test `contextLoads` gerado pelo Spring Initializr — o protocolo e o broadcast ainda não têm testes.
+A validação até aqui foi manual, conectando o cliente macOS ao servidor. A única cobertura automatizada é o smoke test `contextLoads` gerado pelo Spring Initializr — o protocolo e o broadcast ainda não têm testes. Para rodá-lo:
+
+```bash
+./mvnw test
+```
+
+### Limitações conhecidas
+
+Escolhas e lacunas que o código atual assume, para não parecer mais do que é:
+
+- **Tudo em memória.** Jogadores e salas vivem em mapas e listas dentro do processo; reiniciar o servidor zera o mundo.
+- **Sala única.** `RoomManager` sabe criar e buscar salas, mas todo `NEW_CONNECTION` entra em `"Haru Island"`.
+- **Sem autenticação.** O endpoint aceita qualquer origem (`setAllowedOrigins("*")`) e o nickname é o que o cliente mandar, só truncado.
+- **O servidor confia no `playerUuid` do pacote.** Em `PLAYER_MOVEMENT`, `PLAYER_POSITION` e `CHAT_MESSAGE`, o UUID repassado aos outros vem do JSON, não da sessão que enviou.
+- **A lista de jogadores da sala é um `ArrayList` comum.** Sessões e jogadores ficam em `ConcurrentHashMap`, mas `Room.players` é alterada por threads diferentes sem sincronização.
+- **Sessão coletada no broadcast não gera `REMOVE_PLAYER`.** Se uma sessão morre durante um `broadcast`, `cleanupSession` já remove o jogador; quando `afterConnectionClosed` roda depois, não o encontra mais e não avisa os outros.
 
 ## Stack
 
@@ -157,6 +173,15 @@ O servidor responde com dois pacotes — o `PLAYER`, com o UUID atribuído, e o 
 ```
 
 Abrindo uma segunda conexão, a primeira recebe o `ADD_PLAYER` correspondente.
+
+### Com Docker
+
+O `Dockerfile` compila com o Maven Wrapper dentro da imagem, então não é preciso ter JDK instalado:
+
+```bash
+docker build -t haru-island-server .
+docker run -p 8080:8080 haru-island-server
+```
 
 ## Autoria
 
