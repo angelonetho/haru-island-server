@@ -17,25 +17,26 @@ A maior parte do projeto gira em torno do método que resolve os dois problemas 
 
 ## Como funciona
 
-```
-   Cliente macOS                         Servidor (Spring Boot)
-   (SpriteKit)                           GameWebSocketHandler
-        │                                          │
-        │  handshake ws://…/ws/game                │
-        ├─────────────────────────────────────────►│  registra sessão + lock
-        │                                          │
-        ├──── NEW_CONNECTION {nickname} ──────────►│  PlayerManager.createPlayer()
-        │                                          │      ConcurrentHashMap<sessionId, Player>
-        │◄─── PLAYER  { você é este UUID }─────────┤
-        │◄─── ROOM    { quem já está na sala }─────┤  RoomManager → sala "Haru Island"
-        │                                          │
-        │                                          ├──► ADD_PLAYER (broadcast aos demais)
-        │                                          │
-        │  ─── PLAYER_MOVEMENT / PLAYER_POSITION ─►│
-        │  ─── CHAT_MESSAGE ──────────────────────►│  broadcast(packet, exceto remetente)
-        │◄──────────────── mesmos pacotes ─────────┤
-        │                                          │
-        │  desconecta                              ├──► REMOVE_PLAYER (broadcast)
+```mermaid
+sequenceDiagram
+    participant C as Cliente macOS (SpriteKit)
+    participant H as GameWebSocketHandler
+    participant O as Outros jogadores
+
+    C->>H: handshake ws://…/ws/game
+    Note right of H: registra sessão + lock
+    C->>H: NEW_CONNECTION {nickname}
+    Note right of H: PlayerManager.createPlayer()<br/>ConcurrentHashMap de sessionId para Player
+    H-->>C: PLAYER (você é este UUID)
+    H-->>C: ROOM (quem já está na sala)
+    Note right of H: RoomManager, sala "Haru Island"
+    H-->>O: ADD_PLAYER (broadcast)
+    C->>H: PLAYER_MOVEMENT / PLAYER_POSITION
+    C->>H: CHAT_MESSAGE
+    H-->>O: broadcast(packet), exceto o remetente
+    O-->>C: os mesmos pacotes, vindos dos outros
+    C--xH: desconecta
+    H-->>O: REMOVE_PLAYER (broadcast)
 ```
 
 `GameWebSocketHandler` é a classe principal, com 168 das 591 linhas do projeto. Estende `TextWebSocketHandler`, guarda `sessions` e `sessionLocks` (dois `ConcurrentHashMap` indexados pelo id da sessão) e faz o dispatch dos pacotes que chegam.
